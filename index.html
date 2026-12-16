@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workspace Arsip &amp; Rekap ke Google Drive</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #f4f6f9; color: #0f172a; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toast-box" class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium">Tersimpan</div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-20 bg-white border-b border-slate-200 h-14 flex items-center justify-between px-4 lg:px-6">
+    <div class="flex items-center gap-3 min-w-0">
+      <button type="button" onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50" aria-label="Menu">
+        &#9776;
+      </button>
+      <span class="font-extrabold text-sm sm:text-base tracking-tight text-slate-900 truncate">Arsip &amp; Rekap Drive</span>
+      <span id="drive-status-badge" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+        Terhubung Drive
+      </span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="openDriveSettings()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700">
+        Atur Drive
+      </button>
+      <button type="button" onclick="refreshCurrentView()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+        Muat ulang
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-14 left-0 z-20 w-64 bg-white border-r border-slate-200 shrink-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col justify-between p-3 overflow-y-auto">
+      <nav class="space-y-1 text-xs sm:text-sm font-semibold text-slate-600">
+        <button type="button" onclick="selectMenu('beranda')" id="nav-beranda" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-100 text-slate-900 font-bold text-left">
+          <span>&#128193;</span><span>Upload &amp; Berkas Drive</span>
+        </button>
+        <button type="button" onclick="selectMenu('rekap')" id="nav-rekap" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 text-left">
+          <span>&#128202;</span><span>Rekap Harian &amp; Data</span>
+        </button>
+
+        <div class="pt-2">
+          <button type="button" onclick="toggleSubmenu('sub-arsip')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-50 text-left text-slate-700">
+            <span class="flex items-center gap-2.5"><span>&#128451;</span><span>Kategori Arsip</span></span>
+            <span class="text-xs">&#9662;</span>
+          </button>
+          <div id="sub-arsip" class="mt-1 ml-4 pl-3 border-l border-slate-200 space-y-1 text-xs">
+            <button type="button" onclick="filterByFolder('Dokumen')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 text-slate-700 font-medium">Dokumen &amp; Laporan</button>
+            <button type="button" onclick="filterByFolder('Bukti & Nota')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 text-slate-700 font-medium">Bukti &amp; Nota</button>
+            <button type="button" onclick="filterByFolder('Lampiran')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 text-slate-700 font-medium">Lampiran &amp; Lainnya</button>
+          </div>
+        </div>
+
+        <button type="button" onclick="selectMenu('riwayat')" id="nav-riwayat" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 text-left">
+          <span>&#128337;</span><span>Riwayat Kirim Drive</span>
+        </button>
+      </nav>
+
+      <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1 mt-6">
+        <p class="font-bold text-slate-800">Folder Tujuan Drive</p>
+        <p id="sidebar-folder-label" class="font-mono text-slate-700 truncate">Database Rekap Kerja</p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-5xl w-full mx-auto space-y-5">
+
+      <!-- Page Header Card -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 id="page-title" class="text-xl sm:text-2xl font-extrabold text-slate-900">Upload &amp; Berkas Drive</h1>
+          <p id="page-subtitle" class="text-xs sm:text-sm text-slate-500 mt-1">Masukkan file dari perangkat Anda untuk otomatis dikirim ke folder Google Drive melalui Apps Script.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="uploadAllPendingToDrive()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+            Kirim Semua ke Drive
+          </button>
+        </div>
+      </section>
+
+      <!-- Filter & Dropzone Card -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <span>Filter Data</span>
+            <span id="active-filter-chip" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">Semua</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="date" id="filter-date" onchange="renderFiles()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white">
+            <select id="filter-category" onchange="renderFiles()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
+              <option value="ALL">Semua Kategori</option>
+              <option value="Dokumen">Dokumen</option>
+              <option value="Bukti & Nota">Bukti &amp; Nota</option>
+              <option value="Lampiran">Lampiran</option>
+            </select>
+            <button type="button" onclick="resetFilters()" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700">
+              Atur Ulang Filter
+            </button>
+          </div>
+        </div>
+
+        <!-- Dropzone -->
+        <div id="dropzone" onclick="document.getElementById('file-picker').click()" class="border-2 border-dashed border-slate-300 hover:border-slate-500 bg-slate-50/70 rounded-2xl p-6 text-center cursor-pointer transition">
+          <p class="text-sm font-bold text-slate-800">Klik di sini atau seret file ke area ini</p>
+          <p class="text-xs text-slate-500 mt-1">Pilih file kerja Anda (PDF, Excel/CSV, Word, Gambar, dll.) — otomatis dikirim ke Google Drive</p>
+          <input type="file" id="file-picker" multiple class="hidden" onchange="handleFilesSelected(event)">
+        </div>
+      </section>
+
+      <!-- Summary Strip -->
+      <section class="bg-white rounded-2xl border border-slate-200 px-5 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+        <div class="flex flex-wrap items-center gap-4">
+          <span><strong id="stat-total" class="text-slate-900">0</strong> file</span>
+          <span class="text-slate-300">|</span>
+          <span>Terkirim ke Drive: <strong id="stat-synced" class="text-emerald-700">0</strong></span>
+          <span class="text-slate-300">|</span>
+          <span>Menunggu kirim: <strong id="stat-pending" class="text-amber-700">0</strong></span>
+        </div>
+        <button type="button" onclick="openDriveSettings()" class="text-xs font-bold text-slate-700 hover:underline">
+          Atur Link Apps Script
+        </button>
+      </section>
+
+      <!-- File List Section -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-slate-900">Daftar File &amp; Status Drive</h2>
+          <span id="list-count-badge" class="text-xs font-semibold text-slate-500">0 item</span>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3 px-3 w-12 text-center">No</th>
+                <th class="py-3 px-3">Nama File</th>
+                <th class="py-3 px-3">Kategori</th>
+                <th class="py-3 px-3">Tanggal</th>
+                <th class="py-3 px-3 text-right">Ukuran</th>
+                <th class="py-3 px-3 text-center">Status Drive</th>
+                <th class="py-3 px-3 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="files-tbody" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Modal Pengaturan Google Drive (Apps Script) -->
+  <div id="drive-modal" class="fixed inset-0 z-50 bg-black/50 hidden items-center justify-center p-4">
+    <div id="drive-modal-card" class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="text-base font-extrabold text-slate-900">Hubungkan ke Google Drive</h3>
+        <button type="button" onclick="closeDriveSettings()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">&times;</button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">URL Web App Google Apps Script (/exec)</label>
+          <input type="url" id="cfg-exec-url" value="https://script.google.com/macros/s/AKfycbwByGLb_6M-iXubMhA17aBzMYGoKSY9zhRFSgBYWH1LRXOTe5YgP5lMl1OHj-sgO2Q/exec" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono bg-slate-50">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Folder di Google Drive</label>
+          <input type="text" id="cfg-drive-folder" value="Database Rekap Kerja" placeholder="Database Rekap Kerja" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeDriveSettings()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700">Batal</button>
+          <button type="button" id="btn-save-drive-settings" onclick="saveDriveSettings(event)" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Simpan Pengaturan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORE_KEY = 'sppg_drive_file_portal_v2';
+    const DEFAULT_EXEC_URL = "https://script.google.com/macros/s/AKfycbwByGLb_6M-iXubMhA17aBzMYGoKSY9zhRFSgBYWH1LRXOTe5YgP5lMl1OHj-sgO2Q/exec";
+    const DEFAULT_FOLDER_NAME = 'Database Rekap Kerja';
+
+    let portalState = loadPortalState();
+
+    function loadPortalState() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.files)) {
+            parsed.config = Object.assign({ execUrl: DEFAULT_EXEC_URL, folderName: DEFAULT_FOLDER_NAME }, parsed.config || {});
+            if (!parsed.config.execUrl) parsed.config.execUrl = DEFAULT_EXEC_URL;
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return { files: [], config: { execUrl: DEFAULT_EXEC_URL, folderName: DEFAULT_FOLDER_NAME } };
+    }
+
+    function savePortalState(msg) {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(portalState)); } catch (e) {}
+      if (msg) showToast(msg);
+      updateBadges();
+      renderFiles();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 2500);
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function formatBytes(bytes) {
+      const b = Number(bytes) || 0;
+      if (b < 1024) return b + ' B';
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+      return (b / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
+    }
+
+    function toggleSubmenu(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden');
+    }
+
+    function selectMenu(key) {
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('bg-slate-100', 'text-slate-900', 'font-bold'));
+      const active = document.getElementById('nav-' + key);
+      if (active) active.classList.add('bg-slate-100', 'text-slate-900', 'font-bold');
+      renderFiles();
+    }
+
+    function filterByFolder(cat) {
+      document.getElementById('filter-category').value = cat;
+      document.getElementById('active-filter-chip').textContent = cat;
+      renderFiles();
+    }
+
+    function resetFilters() {
+      document.getElementById('filter-date').value = '';
+      document.getElementById('filter-category').value = 'ALL';
+      document.getElementById('active-filter-chip').textContent = 'Semua';
+      renderFiles();
+    }
+
+    function refreshCurrentView() {
+      updateBadges();
+      renderFiles();
+      showToast('Tampilan dimuat ulang');
+    }
+
+    function updateBadges() {
+      const hasUrl = Boolean((portalState.config.execUrl || '').trim());
+      const badge = document.getElementById('drive-status-badge');
+      if (badge) {
+        badge.textContent = hasUrl ? 'Terhubung Drive' : 'Belum terhubung Drive';
+        badge.className = hasUrl
+          ? 'hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200'
+          : 'hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200';
+      }
+      document.getElementById('sidebar-folder-label').textContent = portalState.config.folderName || DEFAULT_FOLDER_NAME;
+    }
+
+    function handleFilesSelected(ev) {
+      const files = Array.from(ev.target.files || []);
+      if (!files.length) return;
+      const chosenCat = document.getElementById('filter-category').value;
+      const defaultCat = (chosenCat && chosenCat !== 'ALL') ? chosenCat : 'Dokumen';
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const dataUrl = String(e.target.result || '');
+          const base64Part = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+          const entry = {
+            id: Date.now() + Math.random(),
+            name: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            size: file.size || 0,
+            category: defaultCat,
+            date: todayStr,
+            base64: base64Part,
+            synced: false
+          };
+          portalState.files.unshift(entry);
+          savePortalState(`File "${file.name}" ditambahkan`);
+          if ((portalState.config.execUrl || '').trim()) {
+            sendSingleFileToDrive(entry.id, false);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+      ev.target.value = '';
+    }
+
+    async function sendSingleFileToDrive(id, notify) {
+      const url = (portalState.config.execUrl || '').trim();
+      if (!url) {
+        if (notify) showToast('Isi URL Web App Google Apps Script dulu di menu Atur Drive');
+        return;
+      }
+      const item = portalState.files.find(f => f.id === id);
+      if (!item) return;
+
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            folderName: portalState.config.folderName || DEFAULT_FOLDER_NAME,
+            fileName: item.name,
+            mimeType: item.mimeType,
+            category: item.category,
+            date: item.date,
+            base64Data: item.base64
+          })
+        });
+        item.synced = true;
+        savePortalState(notify ? `"${item.name}" dikirim ke Drive` : '');
+      } catch (err) {
+        if (notify) showToast('Gagal mengirim ke Google Drive');
+      }
+    }
+
+    async function uploadAllPendingToDrive() {
+      const url = (portalState.config.execUrl || '').trim();
+      if (!url) {
+        showToast('Isi dulu URL Web App Google Apps Script di menu Atur Drive');
+        openDriveSettings();
+        return;
+      }
+      const pending = portalState.files.filter(f => !f.synced);
+      if (!pending.length) {
+        showToast('Semua file sudah dikirim ke Drive');
+        return;
+      }
+      for (const item of pending) {
+        await sendSingleFileToDrive(item.id, false);
+      }
+      showToast(`${pending.length} file diproses ke Google Drive`);
+    }
+
+    function deleteFileItem(id) {
+      portalState.files = portalState.files.filter(f => f.id !== id);
+      savePortalState('File dihapus dari daftar');
+    }
+
+    function renderFiles() {
+      const dFilter = document.getElementById('filter-date').value;
+      const cFilter = document.getElementById('filter-category').value;
+
+      const list = portalState.files.filter(f => {
+        if (dFilter && f.date !== dFilter) return false;
+        if (cFilter !== 'ALL' && f.category !== cFilter) return false;
+        return true;
+      });
+
+      const syncedCount = portalState.files.filter(f => f.synced).length;
+      const pendingCount = portalState.files.length - syncedCount;
+
+      document.getElementById('stat-total').textContent = portalState.files.length;
+      document.getElementById('stat-synced').textContent = syncedCount;
+      document.getElementById('stat-pending').textContent = pendingCount;
+      document.getElementById('list-count-badge').textContent = `${list.length} item`;
+
+      const tbody = document.getElementById('files-tbody');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada file yang dimasukkan</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map((f, idx) => {
+        const statusPill = f.synced
+          ? '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Terkirim Drive</span>'
+          : '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">Lokal</span>';
+
+        return `<tr class="hover:bg-slate-50">
+          <td class="py-3 px-3 text-center text-slate-500">${idx + 1}</td>
+          <td class="py-3 px-3 font-bold text-slate-900">${esc(f.name)}</td>
+          <td class="py-3 px-3 text-xs text-slate-600">${esc(f.category)}</td>
+          <td class="py-3 px-3 text-xs text-slate-600 whitespace-nowrap">${esc(f.date)}</td>
+          <td class="py-3 px-3 text-right text-xs text-slate-600 whitespace-nowrap">${formatBytes(f.size)}</td>
+          <td class="py-3 px-3 text-center whitespace-nowrap">${statusPill}</td>
+          <td class="py-3 px-3 text-center whitespace-nowrap">
+            <div class="inline-flex items-center gap-2">
+              <button type="button" onclick="sendSingleFileToDrive(${f.id}, true)" class="text-xs font-bold text-slate-800 hover:underline">Kirim Drive</button>
+              <button type="button" onclick="deleteFileItem(${f.id})" class="text-xs font-bold text-rose-600 hover:underline">Hapus</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openDriveSettings() {
+      document.getElementById('cfg-exec-url').value = portalState.config.execUrl || DEFAULT_EXEC_URL;
+      document.getElementById('cfg-drive-folder').value = portalState.config.folderName || DEFAULT_FOLDER_NAME;
+      const m = document.getElementById('drive-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeDriveSettings() {
+      const m = document.getElementById('drive-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveDriveSettings(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const urlVal = (document.getElementById('cfg-exec-url').value || '').trim();
+      const fldVal = (document.getElementById('cfg-drive-folder').value || '').trim() || DEFAULT_FOLDER_NAME;
+      portalState.config = Object.assign({}, portalState.config || {}, {
+        execUrl: urlVal,
+        folderName: fldVal
+      });
+      savePortalState('Pengaturan Google Drive tersimpan');
+      closeDriveSettings();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const dz = document.getElementById('dropzone');
+      dz.addEventListener('dragover', ev => { ev.preventDefault(); dz.classList.add('border-slate-700', 'bg-slate-100'); });
+      dz.addEventListener('dragleave', () => { dz.classList.remove('border-slate-700', 'bg-slate-100'); });
+      dz.addEventListener('drop', ev => {
+        ev.preventDefault();
+        dz.classList.remove('border-slate-700', 'bg-slate-100');
+        const dropped = ev.dataTransfer && ev.dataTransfer.files;
+        if (dropped && dropped.length) {
+          const input = document.getElementById('file-picker');
+          input.files = dropped;
+          handleFilesSelected({ target: input });
+        }
+      });
+      updateBadges();
+      renderFiles();
+    });
+  </script>
+</body>
+</html>
